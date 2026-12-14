@@ -85,18 +85,16 @@ void MHZ19::writeCommand(uint8_t cmd[])
 	writeCommand(cmd, NULL);
 }
 
+// Uses the persistent serial too: a temporary SoftwareSerial on the same pins
+// would detach the RX interrupt on destruction and break non-blocking reads.
 void MHZ19::writeCommand(uint8_t cmd[], uint8_t *response)
 {
-	SoftwareSerial mhz19_serial(_rx_pin, _tx_pin);
-	mhz19_serial.begin(9600);
-	mhz19_serial.write(cmd, REQUEST_CNT);
-	mhz19_serial.write(mhz19_checksum(cmd));
-	mhz19_serial.flush();
+	sendCommand(cmd);
 
 	if (response != NULL)
 	{
 		int i = 0;
-		while (mhz19_serial.available() <= 0)
+		while (_serial->available() <= 0)
 		{
 			if (++i > WAIT_READ_TIMES)
 			{
@@ -106,7 +104,7 @@ void MHZ19::writeCommand(uint8_t cmd[], uint8_t *response)
 			yield();
 			delay(WAIT_READ_DELAY);
 		}
-		mhz19_serial.readBytes(response, MHZ19::RESPONSE_CNT);
+		_serial->readBytes(response, MHZ19::RESPONSE_CNT);
 	}
 }
 
@@ -122,6 +120,11 @@ void MHZ19::ensureSerial()
 void MHZ19::sendCommand(uint8_t cmd[])
 {
 	ensureSerial();
+	// drop a late response to an earlier command so it is not read as the answer to this one
+	while (_serial->available() > 0)
+	{
+		_serial->read();
+	}
 	_serial->write(cmd, REQUEST_CNT);
 	_serial->write(mhz19_checksum(cmd));
 	_serial->flush();
