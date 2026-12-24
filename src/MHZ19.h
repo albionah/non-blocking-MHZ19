@@ -60,6 +60,9 @@ class MHZ19
 	boolean isResponseAvailable();
 	measurement_t readResponse();
 
+	void captureAvailableResponse();
+	size_t copyLastResponse(uint8_t buffer[]) const;
+
   protected:
 	void writeCommand(uint8_t com[]);
 	void writeCommand(uint8_t cmd[], uint8_t *response);
@@ -71,6 +74,7 @@ class MHZ19
 	void setPwmData(MHZ19_PWM_DATA type);
 	measurement_t parseResponse(uint8_t buf[]);
 	void ensureSerial();
+	void rememberResponse(const uint8_t buf[], size_t length);
 
 	static const int REQUEST_CNT = 8;
 	static const int RESPONSE_CNT = 9;
@@ -94,6 +98,9 @@ class MHZ19
 
 	// Persistent serial for non-blocking mode
 	SoftwareSerial* _serial = nullptr;
+
+	uint8_t _lastResponse[RESPONSE_CNT] = {};
+	size_t _lastResponseLength = 0;
 };
 
 #endif

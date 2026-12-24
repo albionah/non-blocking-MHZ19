@@ -99,12 +99,14 @@ void MHZ19::writeCommand(uint8_t cmd[], uint8_t *response)
 			if (++i > WAIT_READ_TIMES)
 			{
 				Serial.println("error: can't get MH-Z19 response.");
+				rememberResponse(response, 0);
 				return;
 			}
 			yield();
 			delay(WAIT_READ_DELAY);
 		}
-		_serial->readBytes(response, MHZ19::RESPONSE_CNT);
+		size_t length = _serial->readBytes(response, MHZ19::RESPONSE_CNT);
+		rememberResponse(response, length);
 	}
 }
 
@@ -143,9 +145,34 @@ boolean MHZ19::isResponseAvailable()
 
 measurement_t MHZ19::readResponse()
 {
-	uint8_t buf[MHZ19::RESPONSE_CNT];
-	_serial->readBytes(buf, MHZ19::RESPONSE_CNT);
+	uint8_t buf[MHZ19::RESPONSE_CNT] = {};
+	size_t length = _serial->readBytes(buf, MHZ19::RESPONSE_CNT);
+	rememberResponse(buf, length);
 	return parseResponse(buf);
+}
+
+void MHZ19::captureAvailableResponse()
+{
+	ensureSerial();
+	uint8_t buf[MHZ19::RESPONSE_CNT] = {};
+	size_t length = 0;
+	while (length < MHZ19::RESPONSE_CNT && _serial->available() > 0)
+	{
+		buf[length++] = _serial->read();
+	}
+	rememberResponse(buf, length);
+}
+
+size_t MHZ19::copyLastResponse(uint8_t buffer[]) const
+{
+	memcpy(buffer, _lastResponse, _lastResponseLength);
+	return _lastResponseLength;
+}
+
+void MHZ19::rememberResponse(const uint8_t buf[], size_t length)
+{
+	memcpy(_lastResponse, buf, length);
+	_lastResponseLength = length;
 }
 
 //private
