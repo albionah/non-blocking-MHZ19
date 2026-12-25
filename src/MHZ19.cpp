@@ -48,7 +48,8 @@ void MHZ19::setAutoCalibration(boolean autocalib)
 
 void MHZ19::calibrateZero()
 {
-	writeCommand(zerocalib);
+	uint8_t response[MHZ19::RESPONSE_CNT] = {};
+	writeCommand(zerocalib, response);
 }
 
 void MHZ19::calibrateSpan(int ppm)
