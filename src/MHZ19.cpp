@@ -93,20 +93,17 @@ void MHZ19::writeCommand(uint8_t cmd[], uint8_t *response)
 
 	if (response != NULL)
 	{
-		int i = 0;
-		while (_serial->available() <= 0)
+		for (int i = 0; i < WAIT_READ_TIMES; i++)
 		{
-			if (++i > WAIT_READ_TIMES)
+			receiveAvailableBytes();
+			if (findValidFrame(response))
 			{
-				Serial.println("error: can't get MH-Z19 response.");
-				rememberResponse(response, 0);
 				return;
 			}
 			yield();
 			delay(WAIT_READ_DELAY);
 		}
-		size_t length = _serial->readBytes(response, MHZ19::RESPONSE_CNT);
-		rememberResponse(response, length);
+		Serial.println("error: can't get MH-Z19 response.");
 	}
 }
 
@@ -127,6 +124,9 @@ void MHZ19::sendCommand(uint8_t cmd[])
 	{
 		_serial->read();
 	}
+	_receivedLength = 0;
+	_lastFrameOffset = 0;
+	_expectedCommand = cmd[2];
 	_serial->write(cmd, REQUEST_CNT);
 	_serial->write(mhz19_checksum(cmd));
 	_serial->flush();
@@ -140,39 +140,57 @@ void MHZ19::requestMeasurement()
 boolean MHZ19::isResponseAvailable()
 {
 	ensureSerial();
-	return _serial->available() >= MHZ19::RESPONSE_CNT;
+	receiveAvailableBytes();
+	uint8_t frame[MHZ19::RESPONSE_CNT];
+	return findValidFrame(frame) || _receivedLength >= MHZ19::RECEIVE_LIMIT;
 }
 
 measurement_t MHZ19::readResponse()
 {
-	uint8_t buf[MHZ19::RESPONSE_CNT] = {};
-	size_t length = _serial->readBytes(buf, MHZ19::RESPONSE_CNT);
-	rememberResponse(buf, length);
-	return parseResponse(buf);
+	receiveAvailableBytes();
+	uint8_t frame[MHZ19::RESPONSE_CNT] = {};
+	findValidFrame(frame);
+	return parseResponse(frame);
 }
 
 void MHZ19::captureAvailableResponse()
 {
 	ensureSerial();
-	uint8_t buf[MHZ19::RESPONSE_CNT] = {};
-	size_t length = 0;
-	while (length < MHZ19::RESPONSE_CNT && _serial->available() > 0)
-	{
-		buf[length++] = _serial->read();
-	}
-	rememberResponse(buf, length);
+	receiveAvailableBytes();
 }
 
 size_t MHZ19::copyLastResponse(uint8_t buffer[]) const
 {
-	memcpy(buffer, _lastResponse, _lastResponseLength);
-	return _lastResponseLength;
+	memcpy(buffer, _received, _receivedLength);
+	return _receivedLength;
 }
 
-void MHZ19::rememberResponse(const uint8_t buf[], size_t length)
+size_t MHZ19::getLastFrameOffset() const
 {
-	memcpy(_lastResponse, buf, length);
-	_lastResponseLength = length;
+	return _lastFrameOffset;
+}
+
+void MHZ19::receiveAvailableBytes()
+{
+	while (_receivedLength < MHZ19::RECEIVE_LIMIT && _serial->available() > 0)
+	{
+		_received[_receivedLength++] = _serial->read();
+	}
+}
+
+boolean MHZ19::findValidFrame(uint8_t frame[])
+{
+	for (size_t offset = 0; offset + MHZ19::RESPONSE_CNT <= _receivedLength; offset++)
+	{
+		uint8_t* candidate = &_received[offset];
+		if (candidate[0] == 0xff && candidate[1] == _expectedCommand && mhz19_checksum(candidate) == candidate[MHZ19::RESPONSE_CNT - 1])
+		{
+			memcpy(frame, candidate, MHZ19::RESPONSE_CNT);
+			_lastFrameOffset = offset;
+			return true;
+		}
+	}
+	return false;
 }
 
 //private

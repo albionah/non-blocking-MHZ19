@@ -40,6 +40,8 @@ typedef struct measurement {
 class MHZ19
 {
   public:
+	static const int RECEIVE_LIMIT = 18;
+
 	MHZ19();
 	MHZ19(int rx, int tx);
 	MHZ19(int pwm);
@@ -62,6 +64,7 @@ class MHZ19
 
 	void captureAvailableResponse();
 	size_t copyLastResponse(uint8_t buffer[]) const;
+	size_t getLastFrameOffset() const;
 
   protected:
 	void writeCommand(uint8_t com[]);
@@ -74,7 +77,8 @@ class MHZ19
 	void setPwmData(MHZ19_PWM_DATA type);
 	measurement_t parseResponse(uint8_t buf[]);
 	void ensureSerial();
-	void rememberResponse(const uint8_t buf[], size_t length);
+	void receiveAvailableBytes();
+	boolean findValidFrame(uint8_t frame[]);
 
 	static const int REQUEST_CNT = 8;
 	static const int RESPONSE_CNT = 9;
@@ -99,8 +103,10 @@ class MHZ19
 	// Persistent serial for non-blocking mode
 	SoftwareSerial* _serial = nullptr;
 
-	uint8_t _lastResponse[RESPONSE_CNT] = {};
-	size_t _lastResponseLength = 0;
+	uint8_t _received[RECEIVE_LIMIT] = {};
+	size_t _receivedLength = 0;
+	size_t _lastFrameOffset = 0;
+	uint8_t _expectedCommand = 0;
 };
 
 #endif
