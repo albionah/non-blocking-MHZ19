@@ -65,6 +65,7 @@ class MHZ19
 	void captureAvailableResponse();
 	size_t copyLastResponse(uint8_t buffer[]) const;
 	size_t getLastFrameOffset() const;
+	boolean isLastChecksumAssumed() const;
 
   protected:
 	void writeCommand(uint8_t com[]);
@@ -79,9 +80,11 @@ class MHZ19
 	void ensureSerial();
 	void receiveAvailableBytes();
 	boolean findValidFrame(uint8_t frame[]);
+	boolean findFrameMissingFinalFF(uint8_t frame[]);
 
 	static const int REQUEST_CNT = 8;
 	static const int RESPONSE_CNT = 9;
+	static const unsigned long FINAL_BYTE_WAIT_MS = 20;
 
 	// serial command
 	uint8_t getppm[REQUEST_CNT] = {0xff, 0x01, 0x86, 0x00, 0x00, 0x00, 0x00, 0x00};
@@ -107,6 +110,8 @@ class MHZ19
 	size_t _receivedLength = 0;
 	size_t _lastFrameOffset = 0;
 	uint8_t _expectedCommand = 0;
+	unsigned long _lastByteMillis = 0;
+	boolean _isLastChecksumAssumed = false;
 };
 
 #endif
