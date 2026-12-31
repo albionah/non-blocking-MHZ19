@@ -48,7 +48,8 @@ void MHZ19::setAutoCalibration(boolean autocalib)
 
 void MHZ19::calibrateZero()
 {
-	writeCommand(zerocalib);
+	uint8_t response[MHZ19::RESPONSE_CNT] = {};
+	writeCommand(zerocalib, response);
 }
 
 void MHZ19::calibrateSpan(int ppm)
@@ -93,18 +94,17 @@ void MHZ19::writeCommand(uint8_t cmd[], uint8_t *response)
 
 	if (response != NULL)
 	{
-		int i = 0;
-		while (_serial->available() <= 0)
+		for (int i = 0; i < WAIT_READ_TIMES; i++)
 		{
-			if (++i > WAIT_READ_TIMES)
+			receiveAvailableBytes();
+			if (findValidFrame(response))
 			{
-				Serial.println("error: can't get MH-Z19 response.");
 				return;
 			}
 			yield();
 			delay(WAIT_READ_DELAY);
 		}
-		_serial->readBytes(response, MHZ19::RESPONSE_CNT);
+		Serial.println("error: can't get MH-Z19 response.");
 	}
 }
 
@@ -125,6 +125,11 @@ void MHZ19::sendCommand(uint8_t cmd[])
 	{
 		_serial->read();
 	}
+	_receivedLength = 0;
+	_lastFrameOffset = 0;
+	_isLastChecksumAssumed = false;
+	_expectedCommand = cmd[2];
+	_lastByteMillis = millis();
 	_serial->write(cmd, REQUEST_CNT);
 	_serial->write(mhz19_checksum(cmd));
 	_serial->flush();
@@ -138,14 +143,84 @@ void MHZ19::requestMeasurement()
 boolean MHZ19::isResponseAvailable()
 {
 	ensureSerial();
-	return _serial->available() >= MHZ19::RESPONSE_CNT;
+	receiveAvailableBytes();
+	uint8_t frame[MHZ19::RESPONSE_CNT];
+	return findValidFrame(frame) || _receivedLength >= MHZ19::RECEIVE_LIMIT;
 }
 
 measurement_t MHZ19::readResponse()
 {
-	uint8_t buf[MHZ19::RESPONSE_CNT];
-	_serial->readBytes(buf, MHZ19::RESPONSE_CNT);
-	return parseResponse(buf);
+	receiveAvailableBytes();
+	uint8_t frame[MHZ19::RESPONSE_CNT] = {};
+	findValidFrame(frame);
+	return parseResponse(frame);
+}
+
+void MHZ19::captureAvailableResponse()
+{
+	ensureSerial();
+	receiveAvailableBytes();
+}
+
+size_t MHZ19::copyLastResponse(uint8_t buffer[]) const
+{
+	memcpy(buffer, _received, _receivedLength);
+	return _receivedLength;
+}
+
+size_t MHZ19::getLastFrameOffset() const
+{
+	return _lastFrameOffset;
+}
+
+boolean MHZ19::isLastChecksumAssumed() const
+{
+	return _isLastChecksumAssumed;
+}
+
+void MHZ19::receiveAvailableBytes()
+{
+	while (_receivedLength < MHZ19::RECEIVE_LIMIT && _serial->available() > 0)
+	{
+		_received[_receivedLength++] = _serial->read();
+		_lastByteMillis = millis();
+	}
+}
+
+boolean MHZ19::findValidFrame(uint8_t frame[])
+{
+	for (size_t offset = 0; offset + MHZ19::RESPONSE_CNT <= _receivedLength; offset++)
+	{
+		uint8_t* candidate = &_received[offset];
+		if (candidate[0] == 0xff && candidate[1] == _expectedCommand && mhz19_checksum(candidate) == candidate[MHZ19::RESPONSE_CNT - 1])
+		{
+			memcpy(frame, candidate, MHZ19::RESPONSE_CNT);
+			_lastFrameOffset = offset;
+			_isLastChecksumAssumed = false;
+			return true;
+		}
+	}
+	return findFrameMissingFinalFF(frame);
+}
+
+boolean MHZ19::findFrameMissingFinalFF(uint8_t frame[])
+{
+	const size_t lengthWithoutChecksum = MHZ19::RESPONSE_CNT - 1;
+	if (_receivedLength < lengthWithoutChecksum || millis() - _lastByteMillis < FINAL_BYTE_WAIT_MS)
+	{
+		return false;
+	}
+	size_t offset = _receivedLength - lengthWithoutChecksum;
+	uint8_t* candidate = &_received[offset];
+	if (candidate[0] != 0xff || candidate[1] != _expectedCommand || mhz19_checksum(candidate) != 0xff)
+	{
+		return false;
+	}
+	memcpy(frame, candidate, lengthWithoutChecksum);
+	frame[lengthWithoutChecksum] = 0xff;
+	_lastFrameOffset = offset;
+	_isLastChecksumAssumed = true;
+	return true;
 }
 
 //private

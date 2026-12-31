@@ -40,6 +40,8 @@ typedef struct measurement {
 class MHZ19
 {
   public:
+	static const int RECEIVE_LIMIT = 18;
+
 	MHZ19();
 	MHZ19(int rx, int tx);
 	MHZ19(int pwm);
@@ -60,6 +62,11 @@ class MHZ19
 	boolean isResponseAvailable();
 	measurement_t readResponse();
 
+	void captureAvailableResponse();
+	size_t copyLastResponse(uint8_t buffer[]) const;
+	size_t getLastFrameOffset() const;
+	boolean isLastChecksumAssumed() const;
+
   protected:
 	void writeCommand(uint8_t com[]);
 	void writeCommand(uint8_t cmd[], uint8_t *response);
@@ -71,9 +78,13 @@ class MHZ19
 	void setPwmData(MHZ19_PWM_DATA type);
 	measurement_t parseResponse(uint8_t buf[]);
 	void ensureSerial();
+	void receiveAvailableBytes();
+	boolean findValidFrame(uint8_t frame[]);
+	boolean findFrameMissingFinalFF(uint8_t frame[]);
 
 	static const int REQUEST_CNT = 8;
 	static const int RESPONSE_CNT = 9;
+	static const unsigned long FINAL_BYTE_WAIT_MS = 20;
 
 	// serial command
 	uint8_t getppm[REQUEST_CNT] = {0xff, 0x01, 0x86, 0x00, 0x00, 0x00, 0x00, 0x00};
@@ -94,6 +105,13 @@ class MHZ19
 
 	// Persistent serial for non-blocking mode
 	SoftwareSerial* _serial = nullptr;
+
+	uint8_t _received[RECEIVE_LIMIT] = {};
+	size_t _receivedLength = 0;
+	size_t _lastFrameOffset = 0;
+	uint8_t _expectedCommand = 0;
+	unsigned long _lastByteMillis = 0;
+	boolean _isLastChecksumAssumed = false;
 };
 
 #endif
