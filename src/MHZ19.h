@@ -64,8 +64,6 @@ class MHZ19
 
 	void captureAvailableResponse();
 	size_t copyLastResponse(uint8_t buffer[]) const;
-	size_t getLastFrameOffset() const;
-	boolean isLastChecksumAssumed() const;
 
   protected:
 	void writeCommand(uint8_t com[]);
@@ -108,10 +106,8 @@ class MHZ19
 
 	uint8_t _received[RECEIVE_LIMIT] = {};
 	size_t _receivedLength = 0;
-	size_t _lastFrameOffset = 0;
 	uint8_t _expectedCommand = 0;
 	unsigned long _lastByteMillis = 0;
-	boolean _isLastChecksumAssumed = false;
 };
 
 #endif
